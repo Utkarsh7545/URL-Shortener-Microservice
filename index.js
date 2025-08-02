@@ -1,30 +1,50 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const app = express();
-const bodyParser = require('body-parser');
+// index.js
+// where your node app starts
 
-// Basic Configuration
-const port = process.env.PORT || 3000;
-app.use(bodyParser.json());
+var express = require('express');
+var cors = require('cors');
+var bodyParser = require('body-parser');
+var dns = require('dns');
+var app = express();
 
-// Parse URL-encoded data
+app.use(cors({ optionsSuccessStatus: 200 }));
+app.use(express.static('public'));
 app.use(bodyParser.urlencoded({ extended: false }));
 
-app.use(cors());
+let urlDatabase = {};
+let counter = 1;
 
-app.use('/public', express.static(`${process.cwd()}/public`));
-
-app.get('/', function(req, res) {
-  res.sendFile(process.cwd() + '/views/index.html');
+app.get('/', function (req, res) {
+  res.sendFile(__dirname + '/views/index.html');
 });
 
-// Your first API endpoint
-app.post('/api/shorturl', function(req, res) {
-  let url = req.body.url;
-  res.json({ greeting: url });
+app.post('/api/shorturl', function (req, res) {
+  let originalUrl = req.body.url;
+  try {
+    let urlObj = new URL(originalUrl);
+    dns.lookup(urlObj.hostname, (err) => {
+      if (err) {
+        return res.json({ error: 'invalid url' });
+      }
+      let shortUrl = counter++;
+      urlDatabase[shortUrl] = originalUrl;
+      res.json({ original_url: originalUrl, short_url: shortUrl });
+    });
+  } catch (e) {
+    res.json({ error: 'invalid url' });
+  }
 });
 
-app.listen(port, function() {
-  console.log(`Listening on port ${port}`);
+app.get('/api/shorturl/:short_url', function (req, res) {
+  let shortUrl = req.params.short_url;
+  let originalUrl = urlDatabase[shortUrl];
+  if (originalUrl) {
+    res.redirect(originalUrl);
+  } else {
+    res.json({ error: 'No short URL found' });
+  }
+});
+
+var listener = app.listen(process.env.PORT || 3000, function () {
+  console.log('Your app is listening on port ' + listener.address().port);
 });
